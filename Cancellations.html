@@ -1,0 +1,1022 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cancellations Worksheet</title>
+<style>
+body {
+font-family: Arial, sans-serif;
+display: flex;
+flex-direction: column;
+align-items: center;
+justify-content: flex-start;
+min-height: 100vh;
+margin: 0;
+background-color: rgb(223, 248, 232);
+padding: 2rem;
+}
+h1 {
+color: #333;
+margin-bottom: 2rem;
+}
+.choices {
+display: flex;
+flex-wrap: wrap;
+gap: 1rem;
+margin-bottom: 1.5rem;
+justify-content: center;
+}
+button {
+padding: 1rem 2rem;
+font-size: 1.2rem;
+cursor: pointer;
+border: none;
+border-radius: 5px;
+background-color: #007bff;
+color: white;
+transition: background-color 0.3s;
+}
+button:hover {
+background-color: #70b07b;
+}
+button.selected {
+background-color: #28a745;
+}
+#message {
+margin-top: 2rem;
+font-size: 1.1rem;
+color: #333;
+}
+.choice-group {
+margin-bottom: 2rem;
+}
+.choice-group h2 {
+color: #555;
+font-size: 1.3rem;
+margin-bottom: 1rem;
+text-align: center;
+}
+.tasks-section {
+display: none;
+margin-top: 0.5rem;
+}
+.tasks-section h2 {
+color: #555;
+font-size: 1.3rem;
+margin-bottom: 2rem;
+text-align: center;
+}
+.task-list {
+display: flex;
+flex-direction: column;
+gap: 0.5rem;
+}
+.task-list label {
+font-size: 1.1rem;
+color: #333;
+display: flex;
+align-items: center;
+gap: 0.5rem;
+}
+.task-list input[type="text"], .task-list input[type="number"] {
+padding: 0.3rem;
+font-size: 1rem;
+border: 1px solid #ccc;
+border-radius: 4px;
+width: 200px;
+}
+.task-list a {
+color: #007bff;
+text-decoration: none;
+}
+.task-list a:hover {
+text-decoration: underline;
+}
+.save-button {
+margin-top: 1rem;
+padding: 0.8rem 1.5rem;
+font-size: 1.1rem;
+background-color: #6c757d;
+}
+.save-button:hover {
+background-color: #5a6268;
+}
+.results-section {
+margin-top: 2rem;
+width: 100%;
+max-width: 600px;
+display: none;
+}
+.results-section h2 {
+color: #555;
+font-size: 1.3rem;
+margin-bottom: 1rem;
+text-align: center;
+}
+.results-section pre {
+background-color: #f8f9fa;
+padding: 1rem;
+border-radius: 5px;
+font-size: 1rem;
+color: #333;
+white-space: pre-wrap;
+word-wrap: break-word;
+}
+.results-text {
+margin-top: 1rem;
+padding: 0.8rem;
+min-height: 1.5rem;
+}
+.status-radios {
+display: flex;
+flex-direction: column;
+gap: 0.5rem;
+margin: 0.5rem 0;
+}
+.status-radios label {
+font-size: 1rem;
+color: #333;
+display: flex;
+align-items: center;
+gap: 0.5rem;
+}
+</style>
+</head>
+<body>
+<!-- <h1>Cancellation Worksheet</h1> -->
+<div class="choice-group">
+<!-- <h2>Refund Type</h2> -->
+<div class="choices banking-choices">
+<button onclick="selectOption('banking', 'Keep Refund as Deposit', 'Keep Refund as Deposit: You chose to keep the refund as a deposit.', event)">Keep Refund as Deposit</button>
+<button onclick="selectOption('banking', 'Refund to Customer', 'Refund to Customer: You selected to refund the customer.', event)">Refund to Customer</button>
+<button onclick="selectOption('banking', 'Bank Cancel REPO', 'Bank Cancel REPO: You chose to cancel the repossession.', event)">Refund to Bank (REPO)</button>
+<button onclick="selectOption('banking', 'Bank Cancel Payoff', 'Bank Cancel Payoff: You selected to cancel the payoff.', event)">Refund to Bank (Payoff)</button>
+</div>
+</div>
+<div class="choice-group">
+<!-- <h2>Product</h2> -->
+<div class="choices product-choices">
+<button onclick="selectOption('product', 'IAS GAP', 'IAS GAP: You selected the IAS GAP product.', event)">IAS GAP</button>
+<button onclick="selectOption('product', 'NWAN GAP', 'NWAN GAP: You selected the NWAN GAP product.', event)">NWAN GAP</button>
+<button onclick="selectOption('product', 'NWAN ESP', 'NWAN ESP: You selected the NWAN ESP product.', event)">NWAN ESP</button>
+<button onclick="selectOption('product', 'NWAN TW', 'NWAN TW: You selected the NWAN TW product.', event)">NWAN TW</button>
+</div>
+</div>
+<!-- <div id="message"></div> -->
+<div id="date-section">
+  <span id="date-display"></span>
+</div>
+
+
+
+
+
+
+<!-- Tasks Sections -->
+<div id="tasks-refund-ias" class="tasks-section">
+<div class="task-list">
+<label>Enter customer name: <input type="text" placeholder="Customer name"></label>
+<label>Enter customer VIN: <input type="text" placeholder="Customer VIN"></label>
+<label><input type="checkbox"> <a href="ias-american-colonial-gap-Cancellation-request-form.pdf" target="_blank"> Signed customer cancellation form</a></label>
+<label><input type="checkbox"> Bank document showing loan is paid off</label>
+<label><input type="checkbox"> <a href="https://dash.iaawg.com/Login.aspx" target="_blank">Cancel the product</a></label>
+<label><input type="checkbox"> <a href="https://dash.iaawg.com/Cancellations/Landing.aspx" target="_blank">Download the cancellation report</a></label>
+<label>Refund: <input type="text" placeholder="0.00" class="refund-input"></label>
+<label>Dealer Refund: <input type="text" placeholder="0.00" class="dealer-refund-input"></label>
+<div class="status-radios" data-label="Status">
+  <label><input type="radio" name="status-tasks-refund-ias" value="Waiting on $$"> Waiting on $$</label>
+  <label><input type="radio" name="status-tasks-refund-ias" value="Waiting on Email back from company"> Waiting on Email back from company</label>
+  <label><input type="radio" name="status-tasks-refund-ias" value="Waiting on customer"> Waiting on customer</label>
+</div>
+<div class="results-text"></div>
+<label><input type="checkbox"> Process the batch under Electronic Processing</label>
+<label><input type="checkbox" class="ap-customer"> 7-2-1 AP to the customer referencing the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox" class="neg-ap"> 7-2-1 to 2655 Neg AP ref the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox" class="ar-22249"> 8-2-1 to 22249 A/R referencing the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox"> 7-3-1 the customer and pay them.</label>
+<label><input type="checkbox"> When money comes, 8-3-1 the 22249 apply payment to AR Made above</label>
+</div>
+</div>
+<div id="tasks-refund-nwan-gap" class="tasks-section">
+<div class="task-list">
+<label>Enter customer name: <input type="text" placeholder="Customer name"></label>
+<label>Enter customer VIN: <input type="text" placeholder="Customer VIN"></label>
+<label><input type="checkbox"> Signed customer cancellation form</label>
+<label><input type="checkbox"> Bank document showing loan is paid off</label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Cancel the product</a></label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Download the cancellation report</a></label>
+<label>Refund: <input type="text" placeholder="0.00" class="refund-input"></label>
+<label>Dealer Refund: <input type="text" placeholder="0.00" class="dealer-refund-input"></label>
+<div class="status-radios" data-label="Status">
+  <label><input type="radio" name="status-tasks-refund-nwan-gap" value="Waiting on $$"> Waiting on $$</label>
+  <label><input type="radio" name="status-tasks-refund-nwan-gap" value="Waiting on Email back from company"> Waiting on Email back from company</label>
+  <label><input type="radio" name="status-tasks-refund-nwan-gap" value="Waiting on customer"> Waiting on customer</label>
+</div>
+<div class="results-text"></div>
+
+<label><input type="checkbox" class="neg-ap"> 7-2-1 to 2655 Neg AP ref the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox" class="ar-20764"> 8-2-1 to 20764 A/R referencing the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox"> 7-3-1 the customer and pay them.</label>
+<label><input type="checkbox"> When money comes, 8-3-1 the 20764 apply payment to AR made above</label>
+</div>
+</div>
+<div id="tasks-refund-nwan-esp" class="tasks-section">
+<div class="task-list">
+<label>Enter customer name: <input type="text" placeholder="Customer name"></label>
+<label>Enter customer VIN: <input type="text" placeholder="Customer VIN"></label>
+<label><input type="checkbox"> Signed customer cancellation form</label>
+<label><input type="checkbox"> Bank document showing loan is paid off</label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Cancel the product</a></label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Download the cancellation report</a></label>
+<label>Refund: <input type="text" placeholder="0.00" class="refund-input"></label>
+<label>Dealer Refund: <input type="text" placeholder="0.00" class="dealer-refund-input"></label>
+<div class="status-radios" data-label="Status">
+  <label><input type="radio" name="status-tasks-refund-nwan-esp" value="Waiting on $$"> Waiting on $$</label>
+  <label><input type="radio" name="status-tasks-refund-nwan-esp" value="Waiting on Email back from company"> Waiting on Email back from company</label>
+  <label><input type="radio" name="status-tasks-refund-nwan-esp" value="Waiting on customer"> Waiting on customer</label>
+</div>
+<div class="results-text"></div>
+<label><input type="checkbox" class="ap-customer"> 7-2-1 AP to the customer referencing the 2-70-4001 account. Enter amount</label>
+<label><input type="checkbox" class="neg-ap"> 7-2-1 to 2655 Neg AP ref the 2-70-4001 account. Enter amount</label>
+<label><input type="checkbox" class="ar-20764"> 8-2-1 to 20764 A/R referencing the 2-70-4001 account. Enter amount</label>
+<label><input type="checkbox"> 7-3-1 the customer and pay them.</label>
+<label><input type="checkbox"> When money comes, 8-3-1 the 20764 apply payment to AR made above</label>
+</div>
+</div>
+<div id="tasks-refund-nwan-tw" class="tasks-section">
+<div class="task-list">
+<label>Enter customer name: <input type="text" placeholder="Customer name"></label>
+<label>Enter customer VIN: <input type="text" placeholder="Customer VIN"></label>
+<label><input type="checkbox"> Signed customer cancellation form</label>
+<label><input type="checkbox"> Bank document showing loan is paid off</label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Cancel the product</a></label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Download the cancellation report</a></label>
+<label>Refund: <input type="text" placeholder="0.00" class="refund-input"></label>
+<label>Dealer Refund: <input type="text" placeholder="0.00" class="dealer-refund-input"></label>
+<div class="status-radios" data-label="Status">
+  <label><input type="radio" name="status-tasks-refund-nwan-esp" value="Waiting on $$"> Waiting on $$</label>
+  <label><input type="radio" name="status-tasks-refund-nwan-esp" value="Waiting on Email back from company"> Waiting on Email back from company</label>
+  <label><input type="radio" name="status-tasks-refund-nwan-esp" value="Waiting on customer"> Waiting on customer</label>
+</div>
+<div class="results-text"></div>
+<label><input type="checkbox" class="ap-customer"> 7-2-1 AP to the customer referencing the 2-70-6501 account. Enter amount</label>
+<label><input type="checkbox" class="neg-ap"> 7-2-1 to 2655 Neg AP ref the 2-70-6501 account. Enter amount</label>
+<label><input type="checkbox" class="ar-20764"> 8-2-1 to 20764 A/R referencing the 2-70-6501 account. Enter amount</label>
+<label><input type="checkbox"> 7-3-1 the customer and pay them.</label>
+<label><input type="checkbox"> When money comes, 8-3-1 the 20764 apply payment to AR made above</label>
+</div>
+</div>
+<div id="tasks-keep-ias" class="tasks-section">
+<div class="task-list">
+<label>Enter customer name: <input type="text" placeholder="Customer name"></label>
+<label>Enter customer VIN: <input type="text" placeholder="Customer VIN"></label>
+<label><input type="checkbox"> <a href="ias-american-colonial-gap-Cancellation-request-form.pdf" target="_blank"> Signed customer cancellation form</a></label>
+<label><input type="checkbox"> <a href="https://dash.iaawg.com/Login.aspx" target="_blank">Cancel the product</a></label>
+<label><input type="checkbox"> <a href="https://dash.iaawg.com/Cancellations/Landing.aspx" target="_blank">Download the cancellation report</a></label>
+<label>Refund: <input type="text" placeholder="0.00" class="refund-input"></label>
+<label>Dealer Refund: <input type="text" placeholder="0.00" class="dealer-refund-input"></label>
+<div class="status-radios" data-label="Status">
+  <label><input type="radio" name="status-tasks-keep-ias" value="Waiting on $$"> Waiting on $$</label>
+  <label><input type="radio" name="status-tasks-keep-ias" value="Waiting on Email back from company"> Waiting on Email back from company</label>
+  <label><input type="radio" name="status-tasks-keep-ias" value="Waiting on customer"> Waiting on customer</label>
+</div>
+<div class="results-text"></div>
+<label><input type="checkbox" class="neg-ap"> 7-2-1 to 2655 Neg AP ref the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox" class="negative-ar"> 8-2-1 to customer a NEGATIVE A/R referencing the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox" class="ar-22249"> 8-2-1 to 22249 A/R referencing the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox"> 8-3-1 the negative AR to the customer and apply it to their deposit from the deal</label>
+<label><input type="checkbox"> When money comes, 8-3-1 the 22249 apply payment to AR Made above</label>
+</div>
+</div>
+<div id="tasks-keep-nwan-gap" class="tasks-section">
+<div class="task-list">
+<label>Enter customer name: <input type="text" placeholder="Customer name"></label>
+<label>Enter customer VIN: <input type="text" placeholder="Customer VIN"></label>
+<label><input type="checkbox"> Signed customer cancellation form</label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Cancel the product</a></label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Download the cancellation report</a></label>
+<label>Refund: <input type="text" placeholder="0.00" class="refund-input"></label>
+<label>Dealer Refund: <input type="text" placeholder="0.00" class="dealer-refund-input"></label>
+<div class="status-radios" data-label="Status">
+  <label><input type="radio" name="status-tasks-keep-ias" value="Waiting on $$"> Waiting on $$</label>
+  <label><input type="radio" name="status-tasks-keep-ias" value="Waiting on Email back from company"> Waiting on Email back from company</label>
+  <label><input type="radio" name="status-tasks-keep-ias" value="Waiting on customer"> Waiting on customer</label>
+</div>
+<div class="results-text"></div>
+<label><input type="checkbox" class="neg-ap"> 7-2-1 to 2655 Neg AP ref the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox" class="negative-ar"> 8-2-1 to customer a NEGATIVE A/R referencing the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox" class="ar-20764"> 8-2-1 to 20764 A/R referencing the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox"> 8-3-1 the negative AR to the customer and apply it to their deposit from the deal</label>
+<label><input type="checkbox"> When money comes, 8-3-1 the 20764 apply payment to AR made above</label>
+</div>
+</div>
+<div id="tasks-keep-nwan-esp" class="tasks-section">
+<div class="task-list">
+<label>Enter customer name: <input type="text" placeholder="Customer name"></label>
+<label>Enter customer VIN: <input type="text" placeholder="Customer VIN"></label>
+<label><input type="checkbox"> Signed customer cancellation form</label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Cancel the product</a></label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Download the cancellation report</a></label>
+<label>Refund: <input type="text" placeholder="0.00" class="refund-input"></label>
+<label>Dealer Refund: <input type="text" placeholder="0.00" class="dealer-refund-input"></label>
+<div class="status-radios" data-label="Status">
+  <label><input type="radio" name="status-tasks-keep-ias" value="Waiting on $$"> Waiting on $$</label>
+  <label><input type="radio" name="status-tasks-keep-ias" value="Waiting on Email back from company"> Waiting on Email back from company</label>
+  <label><input type="radio" name="status-tasks-keep-ias" value="Waiting on customer"> Waiting on customer</label>
+</div>
+<div class="results-text"></div>
+<label><input type="checkbox" class="neg-ap"> 7-2-1 to 2655 Neg AP ref the 2-70-4001 account. Enter amount</label>
+<label><input type="checkbox" class="negative-ar"> 8-2-1 to customer a NEGATIVE A/R referencing the 2-70-4001 account. Enter amount</label>
+<label><input type="checkbox" class="ar-20764"> 8-2-1 to 20764 A/R referencing the 2-70-4001 account. Enter amount</label>
+<label><input type="checkbox"> 8-3-1 the negative AR to the customer and apply it to their deposit from the deal</label>
+<label><input type="checkbox"> When money comes, 8-3-1 the 20764 apply payment to AR made above</label>
+</div>
+</div>
+<div id="tasks-keep-nwan-tw" class="tasks-section">
+<div class="task-list">
+<label>Enter customer name: <input type="text" placeholder="Customer name"></label>
+<label>Enter customer VIN: <input type="text" placeholder="Customer VIN"></label>
+<label><input type="checkbox"> Signed customer cancellation form</label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Cancel the product</a></label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Download the cancellation report</a></label>
+<label>Refund: <input type="text" placeholder="0.00" class="refund-input"></label>
+<label>Dealer Refund: <input type="text" placeholder="0.00" class="dealer-refund-input"></label>
+<div class="status-radios" data-label="Status">
+  <label><input type="radio" name="status-tasks-keep-ias" value="Waiting on $$"> Waiting on $$</label>
+  <label><input type="radio" name="status-tasks-keep-ias" value="Waiting on Email back from company"> Waiting on Email back from company</label>
+  <label><input type="radio" name="status-tasks-keep-ias" value="Waiting on customer"> Waiting on customer</label>
+</div>
+<div class="results-text"></div>
+<label><input type="checkbox" class="neg-ap"> 7-2-1 to 2655 Neg AP ref the 2-70-6501 account. Enter amount</label>
+<label><input type="checkbox" class="negative-ar"> 8-2-1 to customer a NEGATIVE A/R referencing the 2-70-6501 account. Enter amount</label>
+<label><input type="checkbox" class="ar-20764"> 8-2-1 to 20764 A/R referencing the 2-70-6501 account. Enter amount</label>
+<label><input type="checkbox"> 8-3-1 the negative AR to the customer and apply it to their deposit from the deal</label>
+<label><input type="checkbox"> When money comes, 8-3-1 the 20764 apply payment to AR made above</label>
+</div>
+</div>
+<div id="tasks-payoff-ias" class="tasks-section">
+<div class="task-list">
+<label>Enter customer name: <input type="text" placeholder="Customer name"></label>
+<label>Enter customer VIN: <input type="text" placeholder="Customer VIN"></label>
+<div class="bank-radios" data-label="Enter bank name">
+  <label><input type="radio" name="bank-tasks-payoff-ias" value="USBANK - 111"> USBANK - 111</label>
+  <label><input type="radio" name="bank-tasks-payoff-ias" value="ALLIED - 3146"> ALLIED - 3146</label>
+  <label><input type="radio" name="bank-tasks-payoff-ias" value="TRUIST - 3155"> TRUIST - 3155</label>
+  <label><input type="radio" name="bank-tasks-payoff-ias" value="MERRICK - 3256"> MERRICK - 3256</label>
+</div>
+<label><input type="checkbox"> Bank cancellation form</label>
+<label><input type="checkbox"> <a href="https://dash.iaawg.com/Login.aspx" target="_blank">Cancel the product</a></label>
+<label><input type="checkbox"> <a href="https://dash.iaawg.com/Cancellations/Landing.aspx" target="_blank">Download the cancellation report</a></label>
+<label>Refund: <input type="text" placeholder="0.00" class="refund-input"></label>
+<label>Dealer Refund: <input type="text" placeholder="0.00" class="dealer-refund-input"></label>
+<div class="status-radios" data-label="Status">
+  <label><input type="radio" name="status-tasks-payoff-ias" value="Waiting on $$"> Waiting on $$</label>
+  <label><input type="radio" name="status-tasks-payoff-ias" value="Waiting on Email back from company"> Waiting on Email back from company</label>
+  <label><input type="radio" name="status-tasks-payoff-ias" value="Waiting on customer"> Waiting on customer</label>
+</div>
+<div class="results-text"></div>
+<label><input type="checkbox"> Process the batch under Electronic Processing</label>
+<label><input type="checkbox" class="ap-bank"> 7-2-1 AP to the bank referencing the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox" class="neg-ap"> 7-2-1 to 2655 Neg AP ref the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox" class="ar-22249"> 8-2-1 to 22249 A/R referencing the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox"> 7-3-1 the bank and pay them.</label>
+<label><input type="checkbox"> When money comes, 8-3-1 the 22249 apply payment to AR Made above</label>
+</div>
+</div>
+<div id="tasks-payoff-nwan-gap" class="tasks-section">
+<div class="task-list">
+<label>Enter customer name: <input type="text" placeholder="Customer name"></label>
+<label>Enter customer VIN: <input type="text" placeholder="Customer VIN"></label>
+<div class="bank-radios" data-label="Enter bank name">
+  <label><input type="radio" name="bank-tasks-payoff-nwan-gap" value="USBANK - 111"> USBANK - 111</label>
+  <label><input type="radio" name="bank-tasks-payoff-nwan-gap" value="ALLIED - 3146"> ALLIED - 3146</label>
+  <label><input type="radio" name="bank-tasks-payoff-nwan-gap" value="TRUIST - 3155"> TRUIST - 3155</label>
+  <label><input type="radio" name="bank-tasks-payoff-nwan-gap" value="MERRICK - 3256"> MERRICK - 3256</label>
+</div>
+<label><input type="checkbox"> Bank cancellation form</label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Cancel the product</a></label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Download the cancellation report</a></label>
+<label>Refund: <input type="text" placeholder="0.00" class="refund-input"></label>
+<label>Dealer Refund: <input type="text" placeholder="0.00" class="dealer-refund-input"></label>
+<div class="status-radios" data-label="Status">
+  <label><input type="radio" name="status-tasks-payoff-nwan-gap" value="Waiting on $$"> Waiting on $$</label>
+  <label><input type="radio" name="status-tasks-payoff-nwan-gap" value="Waiting on Email back from company"> Waiting on Email back from company</label>
+  <label><input type="radio" name="status-tasks-payoff-nwan-gap" value="Waiting on customer"> Waiting on customer</label>
+</div>
+<div class="results-text"></div>
+<label><input type="checkbox" class="ap-bank"> 7-2-1 AP to the bank referencing the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox" class="neg-ap"> 7-2-1 to 2655 Neg AP ref the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox" class="ar-20764"> 8-2-1 to 20764 A/R referencing the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox"> 7-3-1 the bank and pay them.</label>
+<label><input type="checkbox"> When money comes, 8-3-1 the 20764 apply payment to AR made above</label>
+</div>
+</div>
+<div id="tasks-payoff-nwan-esp" class="tasks-section">
+<div class="task-list">
+<label>Enter customer name: <input type="text" placeholder="Customer name"></label>
+<label>Enter customer VIN: <input type="text" placeholder="Customer VIN"></label>
+<div class="bank-radios" data-label="Enter bank name">
+  <label><input type="radio" name="bank-tasks-payoff-nwan-esp" value="USBANK - 111"> USBANK - 111</label>
+  <label><input type="radio" name="bank-tasks-payoff-nwan-esp" value="ALLIED - 3146"> ALLIED - 3146</label>
+  <label><input type="radio" name="bank-tasks-payoff-nwan-esp" value="TRUIST - 3155"> TRUIST - 3155</label>
+  <label><input type="radio" name="bank-tasks-payoff-nwan-esp" value="MERRICK - 3256"> MERRICK - 3256</label>
+</div>
+<label><input type="checkbox"> Bank cancellation form</label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Cancel the product</a></label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Download the cancellation report</a></label>
+<label>Refund: <input type="text" placeholder="0.00" class="refund-input"></label>
+<label>Dealer Refund: <input type="text" placeholder="0.00" class="dealer-refund-input"></label>
+<div class="status-radios" data-label="Status">
+  <label><input type="radio" name="status-tasks-payoff-nwan-gap" value="Waiting on $$"> Waiting on $$</label>
+  <label><input type="radio" name="status-tasks-payoff-nwan-gap" value="Waiting on Email back from company"> Waiting on Email back from company</label>
+  <label><input type="radio" name="status-tasks-payoff-nwan-gap" value="Waiting on customer"> Waiting on customer</label>
+</div>
+<div class="results-text"></div>
+<label><input type="checkbox" class="ap-bank"> 7-2-1 AP to the bank referencing the 2-70-4001 account. Enter amount</label>
+<label><input type="checkbox" class="neg-ap"> 7-2-1 to 2655 Neg AP ref the 2-70-4001 account. Enter amount</label>
+<label><input type="checkbox" class="ar-20764"> 8-2-1 to 20764 A/R referencing the 2-70-4001 account. Enter amount</label>
+<label><input type="checkbox"> 7-3-1 the bank and pay them.</label>
+<label><input type="checkbox"> When money comes, 8-3-1 the 20764 apply payment to AR made above</label>
+</div>
+</div>
+<div id="tasks-payoff-nwan-tw" class="tasks-section">
+<div class="task-list">
+<label>Enter customer name: <input type="text" placeholder="Customer name"></label>
+<label>Enter customer VIN: <input type="text" placeholder="Customer VIN"></label>
+<div class="bank-radios" data-label="Enter bank name">
+  <label><input type="radio" name="bank-tasks-payoff-nwan-tw" value="USBANK - 111"> USBANK - 111</label>
+  <label><input type="radio" name="bank-tasks-payoff-nwan-tw" value="ALLIED - 3146"> ALLIED - 3146</label>
+  <label><input type="radio" name="bank-tasks-payoff-nwan-tw" value="TRUIST - 3155"> TRUIST - 3155</label>
+  <label><input type="radio" name="bank-tasks-payoff-nwan-tw" value="MERRICK - 3256"> MERRICK - 3256</label>
+</div>
+<label><input type="checkbox"> Bank cancellation form</label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Cancel the product</a></label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Download the cancellation report</a></label>
+<label>Refund: <input type="text" placeholder="0.00" class="refund-input"></label>
+<label>Dealer Refund: <input type="text" placeholder="0.00" class="dealer-refund-input"></label>
+<div class="status-radios" data-label="Status">
+  <label><input type="radio" name="status-tasks-payoff-nwan-gap" value="Waiting on $$"> Waiting on $$</label>
+  <label><input type="radio" name="status-tasks-payoff-nwan-gap" value="Waiting on Email back from company"> Waiting on Email back from company</label>
+  <label><input type="radio" name="status-tasks-payoff-nwan-gap" value="Waiting on customer"> Waiting on customer</label>
+</div>
+<div class="results-text"></div>
+<label><input type="checkbox" class="ap-bank"> 7-2-1 AP to the bank referencing the 2-70-6501 account. Enter amount</label>
+<label><input type="checkbox" class="neg-ap"> 7-2-1 to 2655 Neg AP ref the 2-70-6501 account. Enter amount</label>
+<label><input type="checkbox" class="ar-20764"> 8-2-1 to 20764 A/R referencing the 2-70-6501 account. Enter amount</label>
+<label><input type="checkbox"> 7-3-1 the bank and pay them.</label>
+<label><input type="checkbox"> When money comes, 8-3-1 the 20764 apply payment to AR made above</label>
+</div>
+</div>
+<div id="tasks-repo-ias" class="tasks-section">
+<div class="task-list">
+<label>Enter customer name: <input type="text" placeholder="Customer name"></label>
+<label>Enter customer VIN: <input type="text" placeholder="Customer VIN"></label>
+<div class="bank-radios" data-label="Enter bank name">
+  <label><input type="radio" name="bank-tasks-repo-ias" value="USBANK - 111"> USBANK - 111</label>
+  <label><input type="radio" name="bank-tasks-repo-ias" value="ALLIED - 3146"> ALLIED - 3146</label>
+  <label><input type="radio" name="bank-tasks-repo-ias" value="TRUIST - 3155"> TRUIST - 3155</label>
+  <label><input type="radio" name="bank-tasks-repo-ias" value="MERRICK - 3256"> MERRICK - 3256</label>
+</div>
+<label><input type="checkbox"> Bank REPO form</label>
+<label><input type="checkbox"> <a href="https://dash.iaawg.com/Login.aspx" target="_blank">Cancel the product</a></label>
+<label><input type="checkbox"> <a href="https://dash.iaawg.com/Cancellations/Landing.aspx" target="_blank">Download the cancellation report</a></label>
+<label>Refund: <input type="text" placeholder="0.00" class="refund-input"></label>
+<label>Dealer Refund: <input type="text" placeholder="0.00" class="dealer-refund-input"></label>
+<div class="status-radios" data-label="Status">
+  <label><input type="radio" name="status-tasks-repo-ias" value="Waiting on $$"> Waiting on $$</label>
+  <label><input type="radio" name="status-tasks-repo-ias" value="Waiting on Email back from company"> Waiting on Email back from company</label>
+  <label><input type="radio" name="status-tasks-repo-ias" value="Waiting on customer"> Waiting on customer</label>
+</div>
+<div class="results-text"></div>
+<label><input type="checkbox" class="ar-22249"> 8-2-1 to 22249 A/R referencing the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox"> 7-3-1 the bank and pay them.</label>
+<label><input type="checkbox"> When money comes, 8-3-1 the 22249 apply payment to AR Made above</label>
+</div>
+</div>
+<div id="tasks-repo-nwan-gap" class="tasks-section">
+<div class="task-list">
+<label>Enter customer name: <input type="text" placeholder="Customer name"></label>
+<label>Enter customer VIN: <input type="text" placeholder="Customer VIN"></label>
+<div class="bank-radios" data-label="Enter bank name">
+  <label><input type="radio" name="bank-tasks-repo-nwan-gap" value="USBANK - 111"> USBANK - 111</label>
+  <label><input type="radio" name="bank-tasks-repo-nwan-gap" value="ALLIED - 3146"> ALLIED - 3146</label>
+  <label><input type="radio" name="bank-tasks-repo-nwan-gap" value="TRUIST - 3155"> TRUIST - 3155</label>
+  <label><input type="radio" name="bank-tasks-repo-nwan-gap" value="MERRICK - 3256"> MERRICK - 3256</label>
+</div>
+<label><input type="checkbox"> Bank REPO form</label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Cancel the product</a></label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Download the cancellation report</a></label>
+<label>Refund: <input type="text" placeholder="0.00" class="refund-input"></label>
+<label>Dealer Refund: <input type="text" placeholder="0.00" class="dealer-refund-input"></label>
+<div class="status-radios" data-label="Status">
+  <label><input type="radio" name="status-tasks-repo-nwan-gap" value="Waiting on $$"> Waiting on $$</label>
+  <label><input type="radio" name="status-tasks-repo-nwan-gap" value="Waiting on Email back from company"> Waiting on Email back from company</label>
+  <label><input type="radio" name="status-tasks-repo-nwan-gap" value="Waiting on customer"> Waiting on customer</label>
+</div>
+<div class="results-text"></div>
+<label><input type="checkbox" class="ap-bank"> 7-2-1 AP to the bank referencing the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox" class="neg-ap"> 7-2-1 to 2655 Neg AP ref the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox" class="ar-20764"> 8-2-1 to 20764 A/R referencing the 2-70-4501 account. Enter amount</label>
+<label><input type="checkbox"> 7-3-1 the bank and pay them.</label>
+<label><input type="checkbox"> When money comes, 8-3-1 the 20764 apply payment to AR made above</label>
+</div>
+</div>
+<div id="tasks-repo-nwan-esp" class="tasks-section">
+<div class="task-list">
+<label>Enter customer name: <input type="text" placeholder="Customer name"></label>
+<label>Enter customer VIN: <input type="text" placeholder="Customer VIN"></label>
+<div class="bank-radios" data-label="Enter bank name">
+  <label><input type="radio" name="bank-tasks-repo-nwan-esp" value="USBANK - 111"> USBANK - 111</label>
+  <label><input type="radio" name="bank-tasks-repo-nwan-esp" value="ALLIED - 3146"> ALLIED - 3146</label>
+  <label><input type="radio" name="bank-tasks-repo-nwan-esp" value="TRUIST - 3155"> TRUIST - 3155</label>
+  <label><input type="radio" name="bank-tasks-repo-nwan-esp" value="MERRICK - 3256"> MERRICK - 3256</label>
+</div>
+<label><input type="checkbox"> Bank REPO form</label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Cancel the product</a></label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Download the cancellation report</a></label>
+<label>Refund: <input type="text" placeholder="0.00" class="refund-input"></label>
+<label>Dealer Refund: <input type="text" placeholder="0.00" class="dealer-refund-input"></label>
+<div class="status-radios" data-label="Status">
+  <label><input type="radio" name="status-tasks-repo-nwan-esp" value="Waiting on $$"> Waiting on $$</label>
+  <label><input type="radio" name="status-tasks-repo-nwan-esp" value="Waiting on Email back from company"> Waiting on Email back from company</label>
+  <label><input type="radio" name="status-tasks-repo-nwan-esp" value="Waiting on customer"> Waiting on customer</label>
+</div>
+<div class="results-text"></div>
+<label><input type="checkbox" class="ap-bank"> 7-2-1 AP to the bank referencing the 2-70-4001 account. Enter amount</label>
+<label><input type="checkbox" class="neg-ap"> 7-2-1 to 2655 Neg AP ref the 2-70-4001 account. Enter amount</label>
+<label><input type="checkbox" class="ar-20764"> 8-2-1 to 20764 A/R referencing the 2-70-4001 account. Enter amount</label>
+<label><input type="checkbox"> 7-3-1 the bank and pay them.</label>
+<label><input type="checkbox"> When money comes, 8-3-1 the 20764 apply payment to AR made above</label>
+</div>
+</div>
+<div id="tasks-repo-nwan-tw" class="tasks-section">
+<div class="task-list">
+<label>Enter customer name: <input type="text" placeholder="Customer name"></label>
+<label>Enter customer VIN: <input type="text" placeholder="Customer VIN"></label>
+<div class="bank-radios" data-label="Enter bank name">
+  <label><input type="radio" name="bank-tasks-repo-nwan-tw" value="USBANK - 111"> USBANK - 111</label>
+  <label><input type="radio" name="bank-tasks-repo-nwan-tw" value="ALLIED - 3146"> ALLIED - 3146</label>
+  <label><input type="radio" name="bank-tasks-repo-nwan-tw" value="TRUIST - 3155"> TRUIST - 3155</label>
+  <label><input type="radio" name="bank-tasks-repo-nwan-tw" value="MERRICK - 3256"> MERRICK - 3256</label>
+</div>
+<label><input type="checkbox"> Bank REPO form</label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Cancel the product</a></label>
+<label><input type="checkbox"> <a href="https://contracts.portfolioco.com/Application/Default.aspx" target="_blank">Download the cancellation report</a></label>
+<label>Refund: <input type="text" placeholder="0.00" class="refund-input"></label>
+<label>Dealer Refund: <input type="text" placeholder="0.00" class="dealer-refund-input"></label>
+<div class="status-radios" data-label="Status">
+  <label><input type="radio" name="status-tasks-repo-nwan-tw" value="Waiting on $$"> Waiting on $$</label>
+  <label><input type="radio" name="status-tasks-repo-nwan-tw" value="Waiting on Email back from company"> Waiting on Email back from company</label>
+  <label><input type="radio" name="status-tasks-repo-nwan-tw" value="Waiting on customer"> Waiting on customer</label>
+</div>
+<div class="results-text"></div>
+<label><input type="checkbox" class="ap-bank"> 7-2-1 AP to the bank referencing the 2-70-6501 account. Enter amount</label>
+<label><input type="checkbox" class="neg-ap"> 7-2-1 to 2655 Neg AP ref the 2-70-6501 account. Enter amount</label>
+<label><input type="checkbox" class="ar-20764"> 8-2-1 to 20764 A/R referencing the 2-70-6501 account. Enter amount</label>
+<label><input type="checkbox"> 7-3-1 the bank and pay them.</label>
+<label><input type="checkbox"> When money comes, 8-3-1 the 20764 apply payment to AR made above</label>
+</div>
+</div>
+<div id="results" class="results-section">
+<h2>Saved Results</h2>
+<pre id="results-output"></pre>
+</div>
+<script>
+let selectedBankingOption = '';
+let selectedProductOption = '';
+
+function selectOption(group, option, message, event) {
+  try {
+    // Update selected option for the group
+    if (group === 'banking') {
+      selectedBankingOption = option;
+    } else if (group === 'product') {
+      selectedProductOption = option;
+    }
+    // Update button styles
+    const buttons = document.querySelectorAll(`.${group}-choices button`);
+    if (buttons) {
+      buttons.forEach(btn => btn.classList.remove('selected'));
+    }
+    if (event && event.target) {
+      event.target.classList.add('selected');
+    }
+    // Show message
+     const messageElement = document.getElementById('message');
+     if (messageElement) {
+       messageElement.innerText = message;
+     }
+     //Show or hide tasks sections based on conditions
+    const tasksSections = {
+      'refund-ias': document.getElementById('tasks-refund-ias'),
+      'refund-nwan-gap': document.getElementById('tasks-refund-nwan-gap'),
+      'refund-nwan-esp': document.getElementById('tasks-refund-nwan-esp'),
+      'refund-nwan-tw': document.getElementById('tasks-refund-nwan-tw'),
+      'keep-ias': document.getElementById('tasks-keep-ias'),
+      'keep-nwan-gap': document.getElementById('tasks-keep-nwan-gap'),
+      'keep-nwan-esp': document.getElementById('tasks-keep-nwan-esp'),
+      'keep-nwan-tw': document.getElementById('tasks-keep-nwan-tw'),
+      'payoff-ias': document.getElementById('tasks-payoff-ias'),
+      'payoff-nwan-gap': document.getElementById('tasks-payoff-nwan-gap'),
+      'payoff-nwan-esp': document.getElementById('tasks-payoff-nwan-esp'),
+      'payoff-nwan-tw': document.getElementById('tasks-payoff-nwan-tw'),
+      'repo-ias': document.getElementById('tasks-repo-ias'),
+      'repo-nwan-gap': document.getElementById('tasks-repo-nwan-gap'),
+      'repo-nwan-esp': document.getElementById('tasks-repo-nwan-esp'),
+      'repo-nwan-tw': document.getElementById('tasks-repo-nwan-tw')
+    };
+    // Hide all tasks sections
+    Object.values(tasksSections).forEach(section => {
+      if (section) {
+        section.style.display = 'none';
+      }
+    });
+    // Show the appropriate tasks section based on the combination
+    const sectionMap = {
+      'Refund to Customer': {
+        'IAS GAP': 'refund-ias',
+        'NWAN GAP': 'refund-nwan-gap',
+        'NWAN ESP': 'refund-nwan-esp',
+        'NWAN TW': 'refund-nwan-tw'
+      },
+      'Keep Refund as Deposit': {
+        'IAS GAP': 'keep-ias',
+        'NWAN GAP': 'keep-nwan-gap',
+        'NWAN ESP': 'keep-nwan-esp',
+        'NWAN TW': 'keep-nwan-tw'
+      },
+      'Bank Cancel Payoff': {
+        'IAS GAP': 'payoff-ias',
+        'NWAN GAP': 'payoff-nwan-gap',
+        'NWAN ESP': 'payoff-nwan-esp',
+        'NWAN TW': 'payoff-nwan-tw'
+      },
+      'Bank Cancel REPO': {
+        'IAS GAP': 'repo-ias',
+        'NWAN GAP': 'repo-nwan-gap',
+        'NWAN ESP': 'repo-nwan-esp',
+        'NWAN TW': 'repo-nwan-tw'
+      }
+    };
+    const sectionKey = sectionMap[selectedBankingOption]?.[selectedProductOption];
+    if (sectionKey && tasksSections[sectionKey]) {
+      tasksSections[sectionKey].style.display = 'block';
+      updateRefundLines(`tasks-${sectionKey}`);
+      updateResultsTable(`tasks-${sectionKey}`, selectedBankingOption, selectedProductOption);
+    }
+    // Hide results section when new options are selected
+    const resultsSection = document.getElementById('results');
+    if (resultsSection) {
+      resultsSection.style.display = 'none';
+    }
+  } catch (error) {
+    console.error('Error in selectOption:', error);
+  }
+}
+
+function updateRefundLines(sectionId) {
+  try {
+    console.log(`Initializing updateRefundLines for section: ${sectionId}`);
+    const section = document.getElementById(sectionId);
+    if (!section) {
+      console.error(`Section ${sectionId} not found`);
+      return;
+    }
+
+    const taskList = section.querySelector('.task-list');
+    if (!taskList) {
+      console.error(`Task list not found in section ${sectionId}`);
+      return;
+    }
+
+    const refundInput = taskList.querySelector('.refund-input');
+    const dealerRefundInput = taskList.querySelector('.dealer-refund-input');
+    const negativeARLine = taskList.querySelector('.negative-ar')?.parentElement;
+    const apCustomerLine = taskList.querySelector('.ap-customer')?.parentElement;
+    const apBankLine = taskList.querySelector('.ap-bank')?.parentElement;
+    const ar22249Line = taskList.querySelector('.ar-22249')?.parentElement;
+    const ar20764Line = taskList.querySelector('.ar-20764')?.parentElement;
+    const negAPLine = taskList.querySelector('.neg-ap')?.parentElement;
+
+    // Log found elements
+    console.log(`Section ${sectionId} elements:`, {
+      refundInput: !!refundInput,
+      dealerRefundInput: !!dealerRefundInput,
+      negativeARLine: !!negativeARLine,
+      apCustomerLine: !!apCustomerLine,
+      apBankLine: !!apBankLine,
+      ar22249Line: !!ar22249Line,
+      ar20764Line: !!ar20764Line,
+      negAPLine: !!negAPLine
+    });
+
+    // Store original text content for each line (text after checkbox)
+    const originalTexts = {
+      negativeAR: negativeARLine ? negativeARLine.childNodes[1]?.textContent.split(' Enter amount')[0].trim() || '' : '',
+      apCustomer: apCustomerLine ? apCustomerLine.childNodes[1]?.textContent.split(' Enter amount')[0].trim() || '' : '',
+      apBank: apBankLine ? apBankLine.childNodes[1]?.textContent.split(' Enter amount')[0].trim() || '' : '',
+      ar22249: ar22249Line ? ar22249Line.childNodes[1]?.textContent.split(' Enter amount')[0].trim() || '' : '',
+      ar20764: ar20764Line ? ar20764Line.childNodes[1]?.textContent.split(' Enter amount')[0].trim() || '' : '',
+      negAP: negAPLine ? negAPLine.childNodes[1]?.textContent.split(' Enter amount')[0].trim() || '' : ''
+    };
+
+    // Function to update all lines based on current input values
+    function updateAllLines() {
+      console.log(`Updating lines for section ${sectionId}`);
+      if (!refundInput || !dealerRefundInput) {
+        console.warn(`Missing inputs in section ${sectionId}`);
+        return;
+      }
+      const refundValue = parseFloat(refundInput.value) || 0;
+      const dealerRefundValue = parseFloat(dealerRefundInput.value) || 0;
+      const formattedRefund = refundValue.toFixed(2);
+      const formattedDealerRefund = dealerRefundValue.toFixed(2);
+      const negAPValue = (0.29 * (dealerRefundValue - refundValue)).toFixed(2);
+
+      // Update NEGATIVE A/R line
+      if (negativeARLine && negativeARLine.childNodes[1]) {
+        const newText = refundValue ? `${originalTexts.negativeAR} -${formattedRefund}` : originalTexts.negativeAR;
+        console.log(`Setting negativeARLine text to: ${newText}, current: ${negativeARLine.childNodes[1].textContent}`);
+        negativeARLine.childNodes[1].textContent = newText;
+        console.log(`Updated negativeARLine: ${negativeARLine.childNodes[1].textContent}`);
+      }
+      // Update AP to customer line
+      if (apCustomerLine && apCustomerLine.childNodes[1]) {
+        const newText = refundValue ? `${originalTexts.apCustomer} ${formattedRefund}` : originalTexts.apCustomer;
+        console.log(`Setting apCustomerLine text to: ${newText}, current: ${apCustomerLine.childNodes[1].textContent}`);
+        apCustomerLine.childNodes[1].textContent = newText;
+        console.log(`Updated apCustomerLine: ${apCustomerLine.childNodes[1].textContent}`);
+      }
+      // Update AP to bank line
+      if (apBankLine && apBankLine.childNodes[1]) {
+        const newText = refundValue ? `${originalTexts.apBank} ${formattedRefund}` : originalTexts.apBank;
+        console.log(`Setting apBankLine text to: ${newText}, current: ${apBankLine.childNodes[1].textContent}`);
+        apBankLine.childNodes[1].textContent = newText;
+        console.log(`Updated apBankLine: ${apBankLine.childNodes[1].textContent}`);
+      }
+      // Update 8-2-1 to 22249 A/R line
+      if (ar22249Line && ar22249Line.childNodes[1]) {
+        const newText = dealerRefundValue ? `${originalTexts.ar22249} ${formattedDealerRefund}` : originalTexts.ar22249;
+        console.log(`Setting ar22249Line text to: ${newText}, current: ${ar22249Line.childNodes[1].textContent}`);
+        ar22249Line.childNodes[1].textContent = newText;
+        console.log(`Updated ar22249Line: ${ar22249Line.childNodes[1].textContent}`);
+      }
+      // Update 8-2-1 to 20764 A/R line
+      if (ar20764Line && ar20764Line.childNodes[1]) {
+        const newText = dealerRefundValue ? `${originalTexts.ar20764} ${formattedDealerRefund}` : originalTexts.ar20764;
+        console.log(`Setting ar20764Line text to: ${newText}, current: ${ar20764Line.childNodes[1].textContent}`);
+        ar20764Line.childNodes[1].textContent = newText;
+        console.log(`Updated ar20764Line: ${ar20764Line.childNodes[1].textContent}`);
+      }
+      // Update 7-2-1 Neg AP line
+      if (negAPLine && negAPLine.childNodes[1]) {
+        const newText = (refundValue || dealerRefundValue) ? `${originalTexts.negAP} ${negAPValue}` : originalTexts.negAP;
+        console.log(`Setting negAPLine text to: ${newText}, current: ${negAPLine.childNodes[1].textContent}`);
+        negAPLine.childNodes[1].textContent = newText;
+        console.log(`Updated negAPLine: ${negAPLine.childNodes[1].textContent}`);
+      }
+
+      // Force UI refresh
+      requestAnimationFrame(() => {
+        console.log('Forced UI refresh applied');
+      });
+    }
+
+    // Attach event listeners only if not already attached
+    if (refundInput && !refundInput.dataset.listenerAdded) {
+      refundInput.addEventListener('input', () => {
+        console.log(`Refund input changed in ${sectionId}: ${refundInput.value}`);
+        updateAllLines();
+      });
+      refundInput.dataset.listenerAdded = 'true';
+    }
+    if (dealerRefundInput && !dealerRefundInput.dataset.listenerAdded) {
+      dealerRefundInput.addEventListener('input', () => {
+        console.log(`Dealer Refund input changed in ${sectionId}: ${dealerRefundInput.value}`);
+        updateAllLines();
+      });
+      dealerRefundInput.dataset.listenerAdded = 'true';
+    }
+
+    // Add listeners for table updates
+    const customerNameInput = taskList.querySelector('input[placeholder="Customer name"]');
+    if (customerNameInput && !customerNameInput.dataset.tableListenerAdded) {
+      customerNameInput.addEventListener('input', () => {
+        updateResultsTableFromSection(sectionId);
+      });
+      customerNameInput.dataset.tableListenerAdded = 'true';
+    }
+
+    // Add listeners for bank radio changes
+    const bankRadios = taskList.querySelectorAll('input[type="radio"][name^="bank-"]');
+    bankRadios.forEach(radio => {
+      if (!radio.dataset.tableListenerAdded) {
+        radio.addEventListener('change', () => {
+          updateResultsTableFromSection(sectionId);
+        });
+        radio.dataset.tableListenerAdded = 'true';
+      }
+    });
+
+    // Add listeners for status radio changes
+    const statusRadios = taskList.querySelectorAll('input[type="radio"][name^="status-"]');
+    statusRadios.forEach(radio => {
+      if (!radio.dataset.tableListenerAdded) {
+        radio.addEventListener('change', () => {
+          updateResultsTableFromSection(sectionId);
+        });
+        radio.dataset.tableListenerAdded = 'true';
+      }
+    });
+
+    // Trigger initial update
+    updateAllLines();
+  } catch (error) {
+    console.error(`Error in updateRefundLines for section ${sectionId}:`, error);
+  }
+}
+
+function updateResultsTableFromSection(sectionId) {
+  try {
+    const section = document.getElementById(sectionId);
+    if (!section) return;
+
+    // Extract product and refund type from the section ID
+    let product = '-';
+    let refundType = selectedBankingOption;
+
+    if (sectionId.includes('ias')) product = 'IAS GAP';
+    else if (sectionId.includes('nwan-gap')) product = 'NWAN GAP';
+    else if (sectionId.includes('nwan-esp')) product = 'NWAN ESP';
+    else if (sectionId.includes('nwan-tw')) product = 'NWAN TW';
+
+    updateResultsTable(sectionId, refundType, product);
+  } catch (error) {
+    console.error(`Error in updateResultsTableFromSection for section ${sectionId}:`, error);
+  }
+}
+
+function updateResultsTable(sectionId, refundType, product) {
+  try {
+    const section = document.getElementById(sectionId);
+    if (!section) return;
+
+    const taskList = section.querySelector('.task-list');
+    if (!taskList) return;
+
+    const resultsDiv = taskList.querySelector('.results-text');
+    if (!resultsDiv) return;
+
+    // Get customer name from the first text input (Enter customer name)
+    const customerNameInput = taskList.querySelector('input[placeholder="Customer name"]');
+    const customerName = customerNameInput ? customerNameInput.value || '-' : '-';
+
+    // Get customer VIN from the second text input (Enter customer VIN)
+    const customerVinInput = taskList.querySelector('input[placeholder="Customer VIN"]');
+    const customerVin = customerVinInput ? customerVinInput.value || '-' : '-';
+
+    // Get refund amount
+    const refundInput = taskList.querySelector('input[class="refund-input"]');
+    const refundAmount = refundInput ? refundInput.value || '-' : '-';
+
+    // Get dealer refund amount
+    const dealerRefundInput = taskList.querySelector('input[class="dealer-refund-input"]');
+    const dealerRefundAmount = dealerRefundInput ? dealerRefundInput.value || '-' : '-';
+
+    // Get bank name from the selected radio button
+    const bankRadios = taskList.querySelector('.bank-radios');
+    let bank = '-';
+    if (bankRadios) {
+      const selectedBank = bankRadios.querySelector('input[type="radio"]:checked');
+      if (selectedBank) {
+        bank = selectedBank.value;
+      }
+    }
+
+    // Get status from the selected status radio button
+    const statusRadios = taskList.querySelector('.status-radios');
+    let status = '-';
+    if (statusRadios) {
+      const selectedStatus = statusRadios.querySelector('input[type="radio"]:checked');
+      if (selectedStatus) {
+        status = selectedStatus.value;
+      }
+    }
+
+    // Format today's date as DD MMM YYYY
+    const today = new Date();
+    const day = String(today.getDate()).padStart(2, '0');
+    const month = today.toLocaleString('en-US', { month: 'short' }).toUpperCase();
+    const year = today.getFullYear();
+    const formattedDate = `${day} ${month} ${year}`;
+
+    // Concatenate all values into a single line with date at the end
+    const resultText = `${customerName} _ ${refundType || '-'} _ ${bank} _ ${product || '-'} _ ${status} _ ${customerVin} _ Refund - ${refundAmount} _ Dlr Refund - ${dealerRefundAmount} _ ${formattedDate}`;
+    resultsDiv.textContent = resultText;
+  } catch (error) {
+    console.error(`Error in updateResultsTable for section ${sectionId}:`, error);
+  }
+}
+
+function saveResults(sectionId) {
+  try {
+    const section = document.getElementById(sectionId);
+    if (!section) return;
+
+    const taskList = section.querySelector('.task-list');
+    if (!taskList) return;
+
+    const inputs = taskList.querySelectorAll('input[type="text"]');
+    const checkboxes = taskList.querySelectorAll('input[type="checkbox"]');
+    const header = section.querySelector('h2');
+    const sectionTitle = header ? header.textContent : sectionId;
+
+    let results = `Results for ${sectionTitle}\n\n`;
+    // Collect text inputs
+    inputs.forEach((input) => {
+      const labelText = input.parentElement.textContent.split(':')[0].trim();
+      results += `${labelText}: ${input.value || 'Not entered'}\n`;
+    });
+    // Collect bank radio selections (if present)
+    const bankGroups = taskList.querySelectorAll('.bank-radios');
+    bankGroups.forEach((group) => {
+      const name = group.querySelector('input[type="radio"]')?.name;
+      const selected = name ? group.querySelector(`input[name="${name}"]:checked`) : null;
+      const groupLabel = group.getAttribute('data-label') || (group.previousElementSibling ? group.previousElementSibling.textContent.split(':')[0].trim() : 'Bank');
+      const value = selected ? selected.value : 'Not selected';
+      results += `${groupLabel}: ${value}\n`;
+    });
+    // Collect checkbox states
+    checkboxes.forEach((checkbox) => {
+      const labelText = checkbox.parentElement.textContent.trim();
+      const status = checkbox.checked ? 'Completed' : 'Not Completed';
+      results += `${labelText}: ${status}\n`;
+    });
+    // Display results
+    const resultsOutput = document.getElementById('results-output');
+    if (resultsOutput) {
+      resultsOutput.textContent = results;
+    }
+    const resultsSection = document.getElementById('results');
+    if (resultsSection) {
+      resultsSection.style.display = 'block';
+    }
+  } catch (error) {
+    console.error(`Error in saveResults for section ${sectionId}:`, error);
+  }
+}
+
+// Initialize event listeners only for visible sections when they are displayed
+document.addEventListener('DOMContentLoaded', () => {
+  try {
+    console.log('DOM fully loaded, initializing listeners');
+    // Bank radio buttons stay visible and no Change button is created
+
+    // Initial setup for all sections is deferred until they are shown
+  } catch (error) {
+    console.error('Error in DOMContentLoaded:', error);
+  }
+});
+</script>
+</body>
+</html>
